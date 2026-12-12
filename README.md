@@ -22,6 +22,7 @@ experiments/<이름>/
 - 입장 정책: 실험 파드는 Secret 을 마운트하거나 읽을 수 없고 서비스 계정 토큰도 없다.
 - deploy/ 는 그 네임스페이스만 만질 수 있는 서비스 계정으로 Flux 가 적용한다.
 - 공개 실험은 `https://<이름>.dlddu.dev` (WAF + 요청 수 제한).
+- venture-loop 게이트웨이의 `experiment.pause`(긴급 중단 1단계)는 이 실험의 Flux Kustomization 을 멈추고 Deployment 를 0 으로 줄일 수 있다. 그 밖의 권한은 없다.
 - 결제는 venture-loop 게이트웨이의 상품 행동으로 만든다(`experiment` = 이 이름). 정산이 실험별로 나뉜다.
 
 ## 배포

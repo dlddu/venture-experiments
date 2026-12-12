@@ -217,6 +217,14 @@ def platform_docs(name, tag, public):
         {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "experiment-deployer", "namespace": ns},
          "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "experiment-deployer"},
          "subjects": [{"kind": "ServiceAccount", "name": ns, "namespace": "venture-experiments"}]},
+        # venture-loop's experiment.pause (emergency stop): list the Deployments
+        # and scale them to zero. Nothing else in this namespace.
+        {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "metadata": {"name": "venture-loop-pause", "namespace": ns}, "rules": [
+            {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get", "list"]},
+            {"apiGroups": ["apps"], "resources": ["deployments/scale"], "verbs": ["get", "patch"]}]},
+        {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "venture-loop-pause", "namespace": ns},
+         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "venture-loop-pause"},
+         "subjects": [{"kind": "ServiceAccount", "name": "venture-loop", "namespace": "venture-loop"}]},
         {"apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization", "metadata": {"name": ns, "namespace": "venture-experiments"}, "spec": {
             "interval": "10m",
             "timeout": "3m",
@@ -247,6 +255,42 @@ def platform_docs(name, tag, public):
 
 # One policy for every experiment namespace: pods there never read or mount a Secret
 # (imagePullSecrets is how the kubelet pulls; it does not reach the container).
+GATEWAY_SA = "system:serviceaccount:venture-loop:venture-loop"
+
+
+def pause_flux(names):
+    """venture-loop's experiment.pause also suspends the experiment's Flux
+    Kustomization, so Flux does not scale it back up: get/patch on the exp-*
+    Kustomizations by name, and an admission policy that lets that patch change
+    spec.suspend and nothing else (a changed path or service account would let
+    the gateway apply anything as Flux)."""
+    rules = []
+    if names:
+        rules = [{"apiGroups": ["kustomize.toolkit.fluxcd.io"], "resources": ["kustomizations"],
+                  "resourceNames": [f"exp-{n}" for n in names], "verbs": ["get", "patch"]}]
+    return [
+        {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "metadata": {"name": "venture-loop-pause", "namespace": "venture-experiments"},
+         "rules": rules},
+        {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "venture-loop-pause", "namespace": "venture-experiments"},
+         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "venture-loop-pause"},
+         "subjects": [{"kind": "ServiceAccount", "name": "venture-loop", "namespace": "venture-loop"}]},
+        {"apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingAdmissionPolicy",
+         "metadata": {"name": "venture-loop-pause-only-suspends"},
+         "spec": {
+             "failurePolicy": "Fail",
+             "matchConstraints": {"resourceRules": [{"apiGroups": ["kustomize.toolkit.fluxcd.io"], "apiVersions": ["*"],
+                                                     "operations": ["UPDATE"], "resources": ["kustomizations"]}]},
+             "matchConditions": [{"name": "gateway", "expression": f"request.userInfo.username == '{GATEWAY_SA}'"}],
+             "validations": [{
+                 "expression": "object.spec.filter(k, k != 'suspend').all(k, k in oldObject.spec && object.spec[k] == oldObject.spec[k])"
+                               " && oldObject.spec.filter(k, k != 'suspend').all(k, k in object.spec)",
+                 "message": "venture-loop may only change spec.suspend of an experiment's Kustomization"}]}},
+        {"apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingAdmissionPolicyBinding",
+         "metadata": {"name": "venture-loop-pause-only-suspends"},
+         "spec": {"policyName": "venture-loop-pause-only-suspends", "validationActions": ["Deny"]}},
+    ]
+
+
 ADMISSION = [
     {"apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingAdmissionPolicy",
      "metadata": {"name": "venture-experiments-no-secrets"},
@@ -279,7 +323,7 @@ def cmd_render(out, source):
     head = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "platform", "namespace": "venture-experiments"},
             "data": {"source-commit": source, "experiments": ",".join(names)}}
     with open(os.path.join(out, "_platform.yaml"), "w") as fh:
-        yaml.safe_dump_all([head] + ADMISSION, fh, sort_keys=False)
+        yaml.safe_dump_all([head] + ADMISSION + pause_flux(names), fh, sort_keys=False)
     for n in names:
         meta = yaml.safe_load(open(os.path.join(EXP_DIR, n, "experiment.yaml"))) or {}
         with open(os.path.join(out, f"{n}.yaml"), "w") as fh:

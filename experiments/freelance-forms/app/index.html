@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>무료 견적서 생성기 - 프리랜서·소상공인용</title>
+<meta name="description" content="품목과 금액만 넣으면 견적서가 만들어집니다. 브라우저에서만 처리되며 입력 내용은 서버로 전송되지 않습니다. 인쇄하거나 PDF로 저장하세요.">
+<style>
+ body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1.25rem;color:#1c1c1c}
+ input{font:inherit;padding:.35rem;border:1px solid #bbb;border-radius:.3rem;width:100%;box-sizing:border-box}
+ .row{display:grid;grid-template-columns:3fr 1fr 1.5fr auto;gap:.4rem;margin:.3rem 0}
+ .two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+ button,a.btn{font:inherit;padding:.5rem 1rem;background:#1c1c1c;color:#fff;border:0;border-radius:.4rem;text-decoration:none;cursor:pointer;display:inline-block}
+ button.sub{background:#eee;color:#1c1c1c}
+ table{width:100%;border-collapse:collapse;margin:1rem 0}
+ td,th{border-bottom:1px solid #ddd;padding:.4rem;text-align:left}
+ td.n,th.n{text-align:right}
+ small,.note{color:#666}
+ .support{margin-top:2.5rem;padding:1rem;border:1px solid #ddd;border-radius:.5rem}
+ @media print{.noprint{display:none}}
+</style>
+</head>
+<body>
+<div class="noprint">
+<h1>무료 견적서 생성기</h1>
+<p>품목과 금액을 넣으면 아래에 견적서가 만들어집니다. 모든 처리는 이 브라우저 안에서만 이루어지고 입력 내용은 서버로 보내지 않습니다.</p>
+<div class="two">
+<label>내 이름/상호<input id="from"></label>
+<label>받는 분<input id="to"></label>
+<label>견적 제목<input id="title" value="견적서"></label>
+<label>유효 기간<input id="valid" placeholder="예: 발행일로부터 14일"></label>
+</div>
+<h3>품목</h3>
+<div id="items"></div>
+<p><button class="sub" onclick="addRow()">+ 품목 추가</button>
+<label><input type="checkbox" id="vat" style="width:auto" checked onchange="render()"> 부가세 10% 별도 표기</label></p>
+<label>비고<input id="memo" placeholder="결제 조건, 작업 범위 등"></label>
+<p><button onclick="window.print()">인쇄 / PDF로 저장</button></p>
+</div>
+<div id="out"></div>
+<p class="note"><small>이 도구는 양식을 만드는 계산 도구이며 법률·세무 자문이 아닙니다. 계약 내용과 세금 처리는 직접 확인하세요.</small></p>
+<div class="support noprint">
+<strong>도움이 되셨다면</strong>
+<p>생성기는 후원과 상관없이 계속 무료입니다. 운영을 돕고 싶으시면 1회 후원(7달러)을 할 수 있습니다. 후원해도 제공되는 파일이나 추가 기능은 없습니다.</p>
+<a class="btn" href="https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_L9FYfpOUfIwMnFvcYVWVLoIDBtKB6foPFHvg933QJab/redirect">7달러 후원하기</a>
+<p><small>결제는 Polar(판매 대행)가 처리합니다.</small></p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function addRow(n,q,p){const d=document.createElement('div');d.className='row';
+ d.innerHTML='<input placeholder="품목" class="a"><input type="number" min="0" class="b" value="1"><input type="number" min="0" class="c" placeholder="단가(원)"><button class="sub" title="삭제">×</button>';
+ d.querySelector('button').onclick=()=>{d.remove();render()};
+ d.querySelectorAll('input').forEach(i=>i.oninput=render);$('items').appendChild(d);}
+document.querySelectorAll('#from,#to,#title,#valid,#memo').forEach(i=>i.oninput=render);
+function render(){
+ let rows='',sum=0;
+ document.querySelectorAll('#items .row').forEach(r=>{
+  const a=r.querySelector('.a').value,q=+r.querySelector('.b').value||0,p=+r.querySelector('.c').value||0;
+  if(!a&&!p)return;sum+=q*p;
+  rows+='<tr><td>'+esc(a)+'</td><td class="n">'+q+'</td><td class="n">'+p.toLocaleString('ko-KR')+'</td><td class="n">'+(q*p).toLocaleString('ko-KR')+'</td></tr>';});
+ const v=$('vat').checked,vat=Math.round(sum*0.1);
+ const today=new Date().toLocaleDateString('ko-KR');
+ $('out').innerHTML='<h2>'+esc($('title').value)+'</h2><p>발행일: '+today+'<br>공급자: '+esc($('from').value)+'<br>수신: '+esc($('to').value)+'<br>유효 기간: '+esc($('valid').value)+'</p>'
+  +'<table><tr><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">금액</th></tr>'+rows+'</table>'
+  +'<p style="text-align:right">공급가액: '+sum.toLocaleString('ko-KR')+'원'+(v?'<br>부가세(10%): '+vat.toLocaleString('ko-KR')+'원<br><strong>합계: '+(sum+vat).toLocaleString('ko-KR')+'원</strong>':'<br><strong>합계: '+sum.toLocaleString('ko-KR')+'원</strong>')+'</p>'
+  +($('memo').value?'<p>비고: '+esc($('memo').value)+'</p>':'');
+}
+addRow();addRow();render();
+</script>
+</body>
+</html>

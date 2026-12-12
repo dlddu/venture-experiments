@@ -1,0 +1,11 @@
+name: tools
+description: kustomize and PyYAML for scripts/experiments.py
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_arm64.tar.gz" \
+          | sudo tar -xz -C /usr/local/bin kustomize
+        python3 -c 'import yaml' 2>/dev/null || pip install --break-system-packages pyyaml

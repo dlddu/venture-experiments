@@ -1,0 +1,47 @@
+# main 머지 → 실험 이미지 발행 → deploy 브랜치 갱신(Flux 가 deploy 를 적용한다).
+# 이미지 태그는 experiments/<name>/app 의 git 트리 해시다. 내용이 같으면 태그도 같아 다시 빌드하지 않는다.
+# deploy = main@SHA + platform/(scripts/experiments.py render 결과) 커밋 하나. 끝 커밋의 Source-Commit 이 정본.
+name: main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tools
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build images that don't exist yet
+        run: |
+          set -euo pipefail
+          python3 scripts/experiments.py tags | while read -r name tag; do
+            img="ghcr.io/${{ github.repository }}/$name:$tag"
+            if docker manifest inspect "$img" >/dev/null 2>&1; then echo "have $img"; continue; fi
+            echo "::group::build $img"
+            docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$img" "experiments/$name/app"
+            docker push "$img"
+            echo "::endgroup::"
+          done
+      - name: Publish deploy branch
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then echo "main moved on; the newer run publishes"; exit 0; fi
+          python3 scripts/experiments.py render platform "$GITHUB_SHA"
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git checkout -B deploy
+          git add platform
+          git commit -m "deploy: ${GITHUB_SHA::7}" -m "Source-Commit: $GITHUB_SHA"
+          git push -f origin deploy

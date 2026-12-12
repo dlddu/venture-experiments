@@ -1,5 +1,5 @@
 name: test
 hypothesis: >-
   플랫폼 점검용. 실험 하나가 PR 로 들어와 test.dlddu.dev 에 뜨고, 그 페이지의 결제 링크로
-  들어온 결제가 venture-loop 장부의 실험 test 로 정산되는지 본다. 매출 목표 없음.
+  들어온 결제가 venture-loop 장부의 실험 test 로 정산되는지 본다. 매출 목표 없음. 결제 링크는 venture-loop 게이트웨이의 checkout_link.create 로 만들었다.
 public: true

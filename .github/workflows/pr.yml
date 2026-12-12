@@ -1,0 +1,48 @@
+# PR 검사. 필수 체크는 `pr-gate` 하나다(실험 규칙 검사는 base 기준으로 protected-paths.yml 이 따로 한다).
+name: pr
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tools
+      - run: python3 scripts/experiments.py validate
+
+  # 바뀐 실험만 이미지를 빌드해 본다(푸시하지 않는다). 발행은 main 머지 후 main.yml 이 한다.
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build changed experiments
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only "$BASE"...HEAD -- experiments | awk -F/ 'NF>=4 && $3=="app" {print $2}' | sort -u)
+          for name in $changed; do
+            [ -f "experiments/$name/app/Dockerfile" ] || continue
+            echo "::group::$name"
+            docker build "experiments/$name/app"
+            echo "::endgroup::"
+          done
+          echo "built: ${changed:-none}"
+
+  pr-gate:
+    if: always()
+    needs: [validate, build]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: All checks passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do [ "$r" = success ] || { echo "::error::a check did not pass: $RESULTS"; exit 1; }; done

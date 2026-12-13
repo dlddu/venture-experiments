@@ -23,10 +23,8 @@ spec:
             - name: http
               containerPort: 8080
           readinessProbe:
-            # 되돌림 리허설(2026-12-13): 일부러 없는 경로. 새 파드가 Ready 가 되지 않아 롤아웃이 끝나지
-            # 않는다(옛 파드는 계속 서빙). venture-loop 배포 확인이 20분 뒤 되돌림 PR 을 열어야 한다.
             httpGet:
-              path: /__smoke-rehearsal-not-here
+              path: /
               port: http
           resources:
             requests:

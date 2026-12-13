@@ -2,7 +2,7 @@
 """Checks and renders the experiments in this repository.
 
   experiments.py validate              every experiment: experiment.yaml and deploy/ follow the rules
-  experiments.py scope <base> <head>   a PR touches one experiment, or anything else needs a person
+  experiments.py scope <base> <head>   a PR touches one experiment; the platform or a removal needs a person
   experiments.py tags                  "name tag" per experiment; tag = git tree hash of app/
   experiments.py render <out-dir>      the platform manifests the cluster applies (deploy branch)
 
@@ -143,17 +143,24 @@ def cmd_validate():
 
 
 def cmd_scope(base, head):
-    """One PR, one experiment. Anything outside experiments/ is the platform: it needs a
+    """One PR, one experiment. Anything outside experiments/ is the platform, and removing an
+    experiment (deleting its experiment.yaml) takes its namespace with it: both need a
     person's review/manual-approval status (checked by the workflow)."""
     out = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], capture_output=True, text=True, check=True)
     files = [f for f in out.stdout.split("\n") if f]
     touched = sorted({f.split("/")[1] for f in files if f.startswith("experiments/") and f.count("/") >= 2})
     platform = [f for f in files if not f.startswith("experiments/")]
-    print(json.dumps({"experiments": touched, "platform_files": platform}))
+    # --no-renames: a moved experiment.yaml is still gone from where the platform looks for it.
+    gone = subprocess.run(["git", "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}...{head}"],
+                          capture_output=True, text=True, check=True)
+    removed = sorted({f.split("/")[1] for f in gone.stdout.split("\n")
+                      if f.startswith("experiments/") and f.count("/") == 2 and f.endswith("/experiment.yaml")})
+    print(json.dumps({"experiments": touched, "platform_files": platform, "removed": removed}))
     if len(touched) > 1:
         return fail(f"one experiment per PR, this one touches {touched}")
     with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as gh:
         gh.write(f"platform={'true' if platform else 'false'}\n")
+        gh.write(f"removal={'true' if removed else 'false'}\n")
     return 0
 
 

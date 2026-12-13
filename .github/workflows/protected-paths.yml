@@ -2,7 +2,8 @@
 # 고쳐 규칙을 피할 수 없다. PR 의 코드는 실행하지 않고 파일만 읽는다(kustomize build 는 플러그인 없이).
 #   - PR 하나는 실험 하나만 건드린다.
 #   - 건드린 실험은 규칙(허용 kind, image: web, Secret 금지 등)을 지킨다.
-#   - experiments/ 밖(플랫폼)을 바꾸면 PR head 에 review/manual-approval 성공 상태가 있어야 한다.
+#   - experiments/ 밖(플랫폼)을 바꾸거나 실험을 제거하면(experiment.yaml 삭제 — 네임스페이스까지 지워진다)
+#     PR head 에 review/manual-approval 성공 상태가 있어야 한다.
 name: protected-paths
 on:
   pull_request_target:
@@ -37,8 +38,8 @@ jobs:
         env:
           EXPERIMENTS_ROOT: ${{ github.workspace }}/pr
         run: python3 base/scripts/experiments.py validate
-      - name: Platform change needs a person
-        if: steps.scope.outputs.platform == 'true'
+      - name: Platform change or removal needs a person
+        if: steps.scope.outputs.platform == 'true' || steps.scope.outputs.removal == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -46,4 +47,4 @@ jobs:
           state=$(gh api "repos/${{ github.repository }}/commits/$HEAD/statuses" \
             --jq '[.[] | select(.context == "review/manual-approval")][0].state // "missing"')
           echo "review/manual-approval: $state"
-          [ "$state" = success ] || { echo "::error::experiments/ 밖을 바꾸는 PR 은 review/manual-approval 이 필요하다. 승인 상태를 붙인 뒤 이 체크를 다시 실행한다."; exit 1; }
+          [ "$state" = success ] || { echo "::error::experiments/ 밖을 바꾸거나 실험을 제거하는 PR 은 review/manual-approval 이 필요하다. 승인 상태를 붙인 뒤 이 체크를 다시 실행한다."; exit 1; }

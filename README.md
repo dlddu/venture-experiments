@@ -13,6 +13,7 @@ experiments/<이름>/
 ## 규칙 (scripts/experiments.py)
 
 - PR 하나는 실험 하나만 바꾼다. `experiments/` 밖(플랫폼)을 바꾸면 `review/manual-approval` 이 필요하다.
+- 실험 제거(`experiment.yaml` 삭제)도 `review/manual-approval` 이 필요하다. 디렉터리를 지우면 네임스페이스까지 지워지기 때문이다. venture-loop 에이전트는 `experiment.delete` 를 요청하고, 사람이 승인하면 게이트웨이가 삭제 PR 에 승인 상태를 붙여 연다.
 - deploy/ 에는 Deployment, Service, ConfigMap, Job, CronJob 만. 네임스페이스·서비스 계정·Secret 을 쓰지 않는다.
 - 이 검사는 `protected-paths` 체크가 base(main)의 스크립트로 한다. PR 이 검사 스크립트를 고쳐도 그 PR 에는 적용되지 않는다.
 

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>글자수 세기 - 공백 포함·제외, 바이트 계산</title>
+<meta name="description" content="자기소개서, 블로그, SNS 글의 글자수를 공백 포함/제외, 줄 수, 바이트로 바로 세어 줍니다. 입력한 글은 서버로 전송되지 않습니다.">
+<style>
+body{font-family:system-ui,-apple-system,'Noto Sans KR','Malgun Gothic',sans-serif;max-width:720px;margin:0 auto;padding:20px;color:#222}
+textarea{width:100%;height:260px;font-size:16px;padding:12px;box-sizing:border-box;border:1px solid #bbb;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.c{background:#f4f6f8;border-radius:8px;padding:12px}.c b{display:block;font-size:24px}
+button{padding:8px 14px;font-size:14px;margin-right:6px;cursor:pointer}
+small{color:#666}
+</style>
+</head>
+<body>
+<h1>글자수 세기</h1>
+<p>아래에 글을 붙여 넣으면 바로 세어 줍니다. 입력한 글은 이 브라우저 안에서만 처리되며 서버로 보내지 않습니다.</p>
+<textarea id="t" placeholder="여기에 글을 입력하세요" autofocus></textarea>
+<div class="grid">
+<div class="c">공백 포함<b id="a">0</b></div>
+<div class="c">공백 제외<b id="b">0</b></div>
+<div class="c">줄 수<b id="l">0</b></div>
+<div class="c">단어 수<b id="w">0</b></div>
+<div class="c">UTF-8 바이트<b id="u">0</b></div>
+<div class="c">EUC-KR 바이트<b id="e">0</b></div>
+</div>
+<button id="cp">복사</button><button id="cl">지우기</button>
+<p><small>EUC-KR 바이트는 한글·전각 문자 2바이트, 영문·숫자·공백·줄바꿈 1바이트로 계산한 근사값입니다. 제출처마다 줄바꿈 계산이 다를 수 있으니 중요한 제출 전에는 해당 사이트의 기준을 확인하세요.</small></p>
+<script>
+const t=document.getElementById('t');
+function up(){
+ const s=t.value;
+ const chars=[...s];
+ document.getElementById('a').textContent=chars.length;
+ document.getElementById('b').textContent=chars.filter(c=>!/\s/.test(c)).length;
+ document.getElementById('l').textContent=s?s.split(/\r\n|\r|\n/).length:0;
+ document.getElementById('w').textContent=(s.trim().match(/\S+/g)||[]).length;
+ document.getElementById('u').textContent=new TextEncoder().encode(s).length;
+ let e=0;for(const c of chars){e+=c.codePointAt(0)<128?1:2}
+ document.getElementById('e').textContent=e;
+}
+t.addEventListener('input',up);
+document.getElementById('cl').onclick=()=>{t.value='';up();t.focus()};
+document.getElementById('cp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(t.value)};
+up();
+</script>
+</body>
+</html>

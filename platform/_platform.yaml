@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform
+  namespace: venture-experiments
+data:
+  source-commit: 980d79ff28bfa31f57b9e9bea21fef8de0f54771
+  experiments: char-count-kr,freelance-forms,test
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: venture-experiments-no-secrets
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - ''
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - pods
+    namespaceSelector:
+      matchExpressions:
+      - key: venture-loop/experiment
+        operator: Exists
+  validations:
+  - expression: '!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.secret)
+      && !has(v.projected))'
+    message: experiment pods may not mount Secrets or projected tokens
+  - expression: object.spec.containers.all(c, (!has(c.envFrom) || c.envFrom.all(e,
+      !has(e.secretRef))) && (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))))
+    message: experiment pods may not read Secrets into env
+  - expression: '!has(object.spec.initContainers) || object.spec.initContainers.all(c,
+      (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef))) && (!has(c.env) ||
+      c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))))'
+    message: experiment pods may not read Secrets into env
+  - expression: has(object.spec.automountServiceAccountToken) && object.spec.automountServiceAccountToken
+      == false
+    message: experiment pods run without a service account token
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: venture-experiments-no-secrets
+spec:
+  policyName: venture-experiments-no-secrets
+  validationActions:
+  - Deny
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: venture-loop-pause
+  namespace: venture-experiments
+rules:
+- apiGroups:
+  - kustomize.toolkit.fluxcd.io
+  resources:
+  - kustomizations
+  resourceNames:
+  - exp-char-count-kr
+  - exp-freelance-forms
+  - exp-test
+  verbs:
+  - get
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: venture-loop-pause
+  namespace: venture-experiments
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: venture-loop-pause
+subjects:
+- kind: ServiceAccount
+  name: venture-loop
+  namespace: venture-loop
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: venture-loop-pause-only-suspends
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - kustomize.toolkit.fluxcd.io
+      apiVersions:
+      - '*'
+      operations:
+      - UPDATE
+      resources:
+      - kustomizations
+  matchConditions:
+  - name: gateway
+    expression: request.userInfo.username == 'system:serviceaccount:venture-loop:venture-loop'
+  validations:
+  - expression: object.spec.filter(k, k != 'suspend').all(k, k in oldObject.spec &&
+      object.spec[k] == oldObject.spec[k]) && oldObject.spec.filter(k, k != 'suspend').all(k,
+      k in object.spec)
+    message: venture-loop may only change spec.suspend of an experiment's Kustomization
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: venture-loop-pause-only-suspends
+spec:
+  policyName: venture-loop-pause-only-suspends
+  validationActions:
+  - Deny

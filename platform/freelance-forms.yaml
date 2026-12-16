@@ -1,0 +1,264 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: exp-freelance-forms
+  labels:
+    venture-loop/experiment: freelance-forms
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: experiment
+  namespace: exp-freelance-forms
+spec:
+  hard:
+    requests.cpu: 500m
+    requests.memory: 512Mi
+    limits.memory: 1Gi
+    pods: '6'
+    services: '3'
+    configmaps: '10'
+    persistentvolumeclaims: '0'
+    services.loadbalancers: '0'
+    services.nodeports: '0'
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: experiment
+  namespace: exp-freelance-forms
+spec:
+  limits:
+  - type: Container
+    defaultRequest:
+      cpu: 20m
+      memory: 32Mi
+    default:
+      memory: 128Mi
+    max:
+      memory: 512Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: experiment
+  namespace: exp-freelance-forms
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 100.64.0.0/10
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ghcr
+  namespace: exp-freelance-forms
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: parameter-store
+  target:
+    name: ghcr
+    template:
+      type: kubernetes.io/dockerconfigjson
+  dataFrom:
+  - extract:
+      key: /flux-cd/ghcr
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: exp-freelance-forms
+  namespace: venture-experiments
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: experiment-deployer
+  namespace: exp-freelance-forms
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - services
+  - configmaps
+  verbs:
+  - '*'
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  - events
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - '*'
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  - cronjobs
+  verbs:
+  - '*'
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: experiment-deployer
+  namespace: exp-freelance-forms
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: experiment-deployer
+subjects:
+- kind: ServiceAccount
+  name: exp-freelance-forms
+  namespace: venture-experiments
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: venture-loop-pause
+  namespace: exp-freelance-forms
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - apps
+  resources:
+  - deployments/scale
+  verbs:
+  - get
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: venture-loop-pause
+  namespace: exp-freelance-forms
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: venture-loop-pause
+subjects:
+- kind: ServiceAccount
+  name: venture-loop
+  namespace: venture-loop
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: exp-freelance-forms
+  namespace: venture-experiments
+spec:
+  interval: 10m
+  timeout: 3m
+  path: ./experiments/freelance-forms/deploy
+  prune: true
+  targetNamespace: exp-freelance-forms
+  serviceAccountName: exp-freelance-forms
+  sourceRef:
+    kind: GitRepository
+    name: venture-experiments
+  images:
+  - name: web
+    newName: ghcr.io/dlddu/venture-experiments/freelance-forms
+    newTag: a5570e39a94bcfcd8c79373a45eb5abce7b04949
+  patches:
+  - target:
+      kind: Deployment
+    patch: '[{"op": "add", "path": "/spec/template/spec/imagePullSecrets", "value":
+      [{"name": "ghcr"}]}, {"op": "add", "path": "/spec/template/spec/automountServiceAccountToken",
+      "value": false}]'
+  - target:
+      kind: Job
+    patch: '[{"op": "add", "path": "/spec/template/spec/imagePullSecrets", "value":
+      [{"name": "ghcr"}]}, {"op": "add", "path": "/spec/template/spec/automountServiceAccountToken",
+      "value": false}]'
+  - target:
+      kind: CronJob
+    patch: '[{"op": "add", "path": "/spec/jobTemplate/spec/template/spec/imagePullSecrets",
+      "value": [{"name": "ghcr"}]}, {"op": "add", "path": "/spec/jobTemplate/spec/template/spec/automountServiceAccountToken",
+      "value": false}]'
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ratelimit
+  namespace: exp-freelance-forms
+spec:
+  rateLimit:
+    average: 20
+    period: 1s
+    burst: 50
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: web
+  namespace: exp-freelance-forms
+spec:
+  entryPoints:
+  - websecure
+  routes:
+  - match: Host(`freelance-forms.dlddu.dev`)
+    kind: Rule
+    middlewares:
+    - name: waf
+      namespace: traefik
+    - name: ratelimit
+    services:
+    - name: web
+      port: 80
+  tls:
+    certResolver: resolver

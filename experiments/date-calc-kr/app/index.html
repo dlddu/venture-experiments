@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>날짜 계산기 - D-day, 날짜 사이 일수, 날짜 더하기</title>
+<meta name="description" content="D-day, 두 날짜 사이 일수, 날짜 더하기·빼기를 바로 계산하는 무료 도구. 입력한 값은 서버로 전송되지 않습니다.">
+<style>
+body{font-family:system-ui,-apple-system,'Malgun Gothic',sans-serif;max-width:640px;margin:0 auto;padding:20px;line-height:1.6;color:#222}
+h1{font-size:1.5rem}section{border:1px solid #ddd;border-radius:8px;padding:16px;margin:16px 0}
+h2{font-size:1.1rem;margin-top:0}label{display:block;margin:8px 0}input{font:inherit;padding:6px;margin-left:6px}
+.r{font-weight:700;font-size:1.15rem;margin-top:8px}small{color:#666}
+</style>
+</head>
+<body>
+<h1>날짜 계산기</h1>
+<p>입력한 값은 이 페이지 안에서만 계산되며 서버로 보내지 않습니다.</p>
+
+<section><h2>두 날짜 사이 일수</h2>
+<label>시작일<input type="date" id="a1"></label>
+<label>종료일<input type="date" id="a2"></label>
+<label><input type="checkbox" id="inc"> 시작일 포함(+1일)</label>
+<div class="r" id="ra"></div></section>
+
+<section><h2>D-day</h2>
+<label>목표일<input type="date" id="d1"></label>
+<div class="r" id="rd"></div><small>기준은 오늘(이 기기의 날짜)입니다.</small></section>
+
+<section><h2>날짜 더하기·빼기</h2>
+<label>기준일<input type="date" id="p1"></label>
+<label>일수<input type="number" id="p2" value="100"></label>
+<small>음수를 넣으면 빼기입니다.</small>
+<div class="r" id="rp"></div></section>
+
+<script>
+var D=['일','월','화','수','목','금','토'];
+function u(s){var p=s.split('-');return Date.UTC(+p[0],+p[1]-1,+p[2]);}
+function f(t){var d=new Date(t);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')+' ('+D[d.getUTCDay()]+')';}
+function $(i){return document.getElementById(i);}
+function calcA(){var a=$('a1').value,b=$('a2').value;if(!a||!b){$('ra').textContent='';return;}var n=Math.round((u(b)-u(a))/864e5);if($('inc').checked)n+=n>=0?1:-1;$('ra').textContent=Math.abs(n)+'일'+(n<0?' (종료일이 더 앞섭니다)':'');}
+function calcD(){var v=$('d1').value;if(!v){$('rd').textContent='';return;}var t=new Date(),n=Math.round((u(v)-Date.UTC(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);$('rd').textContent=n>0?'D-'+n:n<0?'D+'+(-n):'D-day (오늘)';}
+function calcP(){var v=$('p1').value,n=parseInt($('p2').value,10);if(!v||isNaN(n)){$('rp').textContent='';return;}$('rp').textContent=f(u(v)+n*864e5);}
+['a1','a2','inc'].forEach(function(i){$(i).addEventListener('input',calcA);});
+$('d1').addEventListener('input',calcD);
+['p1','p2'].forEach(function(i){$(i).addEventListener('input',calcP);});
+</script>
+</body>
+</html>

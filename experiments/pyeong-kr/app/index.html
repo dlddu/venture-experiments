@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>평 ㎡ 변환기 - 평수 제곱미터 계산</title>
+<meta name="description" content="평을 제곱미터(㎡)로, 제곱미터를 평으로 바로 바꾸는 무료 변환기. 입력값은 브라우저에서만 처리됩니다.">
+<style>
+body{font-family:system-ui,sans-serif;max-width:480px;margin:2rem auto;padding:0 1rem;line-height:1.6}
+label{display:block;margin-top:1rem;font-weight:600}
+input{width:100%;padding:.6rem;font-size:1.1rem;box-sizing:border-box}
+small{color:#555}
+</style>
+</head>
+<body>
+<h1>평 ↔ ㎡ 변환기</h1>
+<label for="p">평</label>
+<input id="p" type="number" step="any" min="0" inputmode="decimal" placeholder="예: 25">
+<label for="m">제곱미터(㎡)</label>
+<input id="m" type="number" step="any" min="0" inputmode="decimal" placeholder="예: 84">
+<p><small>1평 = 400/121 ㎡ ≈ 3.3058㎡. 결과는 소수점 둘째 자리까지 반올림합니다.</small></p>
+<p><small>참고용 계산입니다. 계약·등기 등 공식 면적은 해당 문서에 적힌 ㎡ 값을 기준으로 하세요. 입력값은 서버로 전송되지 않고 이 브라우저에서만 처리됩니다.</small></p>
+<script>
+const K=400/121,p=document.getElementById('p'),m=document.getElementById('m');
+const f=v=>(Math.round(v*100)/100).toString();
+p.addEventListener('input',()=>{m.value=p.value===''?'':f(p.value*K)});
+m.addEventListener('input',()=>{p.value=m.value===''?'':f(m.value/K)});
+</script>
+</body>
+</html>
